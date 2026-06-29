@@ -1,1 +1,1 @@
-- [Login access gate](replit-auth-gate.md) — direct Google OAuth (/api/auth/google) gates a single-owner app, binds session.userId to owner 'jmk'; 403 access_denied is a Google Console config issue, not code.
+- [Login access gate](replit-auth-gate.md) — Clerk (@clerk/clerk-react + @clerk/backend) gates a single-owner app; frontend SignIn → POST /api/auth/clerk verifies token, binds session.userId to owner 'jmk'.

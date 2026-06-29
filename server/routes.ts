@@ -41,7 +41,7 @@ import {
   runSyntheticUserStream,
   runQualityControlStream,
 } from "./diagnostics";
-import { setupGoogleAuth } from "./google-auth";
+import { setupClerkAuth } from "./clerk-auth";
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -64,10 +64,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Ensure the single user exists on startup
   await getOrCreateSingleUser();
 
-  // Google OAuth — the app's login gate. Registers GET /api/auth/google,
-  // GET /api/auth/google/callback, and GET /api/logout, binding each
-  // authenticated Google account to the shared owner account.
-  setupGoogleAuth(app);
+  // Clerk auth bridge — the app's login gate. Registers POST /api/auth/clerk
+  // (verifies the Clerk session token and binds it to the shared owner account)
+  // and GET /api/logout.
+  setupClerkAuth(app);
 
   const publicUser = (user: any) => ({
     id: user.id,
@@ -95,8 +95,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ===== Auth gate: every /api route registered below requires a session. =====
   // Public routes are matched before this guard and stay open: GET /api/user
-  // (returns null when logged out) plus the Google OAuth routes registered by
-  // setupGoogleAuth (GET /api/auth/google, /api/auth/google/callback, /api/logout).
+  // (returns null when logged out) plus the Clerk auth routes registered by
+  // setupClerkAuth (POST /api/auth/clerk, GET /api/logout).
   const requireAuth = (req: Request, res: Response, next: NextFunction) => {
     if (!req.session.userId) {
       return res.status(401).json({ error: "Authentication required" });

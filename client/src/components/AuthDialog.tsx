@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { useClerk } from "@clerk/clerk-react";
 import { Button } from "@/components/ui/button";
 import { LogOut, User } from "lucide-react";
 
 export function AuthDialog() {
+  const { signOut } = useClerk();
   const { data: userData } = useQuery<{
     user: { id: string; username: string; email?: string } | null;
   }>({
@@ -23,8 +25,14 @@ export function AuthDialog() {
       <Button
         variant="outline"
         size="sm"
-        onClick={() => {
-          window.location.href = "/api/logout";
+        onClick={async () => {
+          try {
+            await fetch("/api/logout", { credentials: "include" });
+          } catch {
+            // ignore — we still clear the Clerk session below
+          }
+          await signOut();
+          window.location.href = "/";
         }}
         data-testid="button-logout"
       >
