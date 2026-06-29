@@ -1,0 +1,1 @@
+- [Replit Auth gate](replit-auth-gate.md) — Replit OIDC used as access gate over existing single-user session.userId app; don't adopt blueprint users/sessions tables; /api/login 500 on localhost is a hostname artifact.

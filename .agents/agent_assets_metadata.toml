@@ -1,0 +1,20 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "DJchIj7yFrOGDDskzcbXH"
+uri = "file://attached_assets/generated_audio/music_promo_bed.mp3"
+type = "audio"
+title = "promo_bed"
+
+[[outputs]]
+id = "XprIZYwT74BXerFSddkwo"
+uri = "file://attached_assets/generated_audio/speech_promo_voiceover.mp3"
+type = "audio"
+title = "promo_voiceover"
+
+[[outputs]]
+id = "zcApP0Xo0IjcgN533u1x2"
+uri = "file://attached_assets/zhi_promo_720p.mp4"
+type = "video"
+title = "Zhi Fiction Converter — Promo Video (720p, with voiceover)"
