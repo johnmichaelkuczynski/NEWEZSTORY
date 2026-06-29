@@ -1,1 +1,1 @@
-- [Replit Auth gate](replit-auth-gate.md) — Replit OIDC used as access gate over existing single-user session.userId app; don't adopt blueprint users/sessions tables; /api/login 500 on localhost is a hostname artifact.
+- [Login access gate](replit-auth-gate.md) — direct Google OAuth (/api/auth/google) gates a single-owner app, binds session.userId to owner 'jmk'; 403 access_denied is a Google Console config issue, not code.

@@ -6,8 +6,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { LogIn } from "lucide-react";
-import { SiReplit } from "react-icons/si";
+import { SiGoogle } from "react-icons/si";
 
 export default function Login() {
   return (
@@ -18,24 +17,20 @@ export default function Login() {
             Zhi Fiction Converter
           </CardTitle>
           <CardDescription data-testid="text-login-subtitle">
-            Sign in with your Replit account to continue
+            Sign in with Google to continue
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Button
             className="w-full"
             onClick={() => {
-              window.location.href = "/api/login";
+              window.location.href = "/api/auth/google";
             }}
-            data-testid="button-replit-login"
+            data-testid="button-google-login"
           >
-            <SiReplit className="mr-2 h-4 w-4" />
-            Log in with Replit
+            <SiGoogle className="mr-2 h-4 w-4" />
+            Continue with Google
           </Button>
-          <p className="text-xs text-center text-muted-foreground">
-            <LogIn className="inline h-3 w-3 mr-1" />
-            You can sign in to Replit with Google, GitHub, X, Apple, or email.
-          </p>
         </CardContent>
       </Card>
     </div>
