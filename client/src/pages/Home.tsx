@@ -563,11 +563,11 @@ export default function Home() {
         <div className="container mx-auto px-6 py-6 text-center text-sm text-muted-foreground">
           Contact:{" "}
           <a
-            href="mailto:zhi@zhicourses.org"
+            href="mailto:zhi@zhisystems.org"
             className="text-primary hover:underline"
             data-testid="link-contact-email"
           >
-            zhi@zhicourses.org
+            zhi@zhisystems.org
           </a>
         </div>
       </footer>
