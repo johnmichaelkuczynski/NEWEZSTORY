@@ -1,1 +1,1 @@
-- [Auth: optional Google login](replit-auth-gate.md) — owner's canonical auth.ts installed verbatim (July 2026); login OPTIONAL, app stays open-access ('jmk'); never gate /api or rewrite auth.ts.
+- [Auth history](replit-auth-gate.md) — login ripped out AGAIN (July 2026) right after installing owner's canonical auth.ts; app open-access ('jmk'); owner cycles rip-out → canonical file; never gate /api.

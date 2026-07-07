@@ -21,7 +21,6 @@ export const users = pgTable("users", {
   password: varchar("password"), // nullable for special users like 'jmk'
   email: varchar("email"),
   googleId: varchar("google_id"), // set when the account is linked to Google login
-  displayName: varchar("display_name"),
   openaiCredits: varchar("openai_credits").default("0").notNull(),
   anthropicCredits: varchar("anthropic_credits").default("0").notNull(),
   perplexityCredits: varchar("perplexity_credits").default("0").notNull(),
@@ -32,15 +31,6 @@ export const users = pgTable("users", {
 
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
-
-// Login events — one row per successful Google sign-in (admin analytics)
-export const visits = pgTable("visits", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id"),
-  email: varchar("email"),
-  visitedAt: timestamp("visited_at").defaultNow().notNull(),
-});
-export type Visit = typeof visits.$inferSelect;
 
 // Login/Register schemas
 export const loginSchema = z.object({

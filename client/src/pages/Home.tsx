@@ -7,7 +7,6 @@ import { OutputActions } from "@/components/OutputActions";
 import { RewriteDialog } from "@/components/RewriteDialog";
 import { AIChat } from "@/components/AIChat";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AuthControls } from "@/components/AuthControls";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Loader2, X, Trash2, ArrowRight, PlayCircle, BookText, Network } from "lucide-react";
 import { Link } from "wouter";
@@ -396,7 +395,6 @@ export default function Home() {
                   Fiction → Non-fiction
                 </Button>
               </Link>
-              <AuthControls />
               <ThemeToggle />
             </div>
           </div>

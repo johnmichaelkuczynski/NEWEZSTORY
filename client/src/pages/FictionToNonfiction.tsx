@@ -7,7 +7,6 @@ import { OutputActions } from "@/components/OutputActions";
 import { RewriteDialog } from "@/components/RewriteDialog";
 import { AIChat } from "@/components/AIChat";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AuthControls } from "@/components/AuthControls";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BookOpen, Loader2, X, Trash2, ArrowLeft, PlayCircle, BookText, Network } from "lucide-react";
@@ -451,7 +450,6 @@ export default function FictionToNonfiction() {
                 Novel Generator
               </Button>
             </Link>
-            <AuthControls />
             <ThemeToggle />
           </div>
         </div>

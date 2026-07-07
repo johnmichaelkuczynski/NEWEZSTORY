@@ -50,7 +50,7 @@ A sophisticated web application that transforms non-fiction text into compelling
 
 ### Advanced Features
 - **Bi-directional Conversion**: Both Fiction→Non-fiction AND Non-fiction→Fiction converters ✅
-- **Optional Google Login** (2026-07-07): Canonical `server/auth.ts` (Passport Google OAuth + pg-backed sessions + admin visit analytics) installed verbatim from user-provided file, changing only domain values (ezstoryxyz-1.replit.app) and user-id type (string UUID). Login is OPTIONAL — app stays fully open-access (all converter data still under shared owner "jmk"); no /api gating. Frontend: AuthControls (Sign in with Google / user name + Log out) in Home & Fiction→Non-fiction headers; button shows "Google login unavailable" if GOOGLE_LOGIN_CLIENT_ID/SECRET are not set. Admin analytics at GET /api/admin/visits (restricted to owner email). ✅
+- **No Login System**: All login/auth ripped out again (2026-07-07) at user request — app is open-access, single-user mode (all data under shared owner "jmk") ✅
 - **Rewrite Output**: Iteratively improve output with custom instructions ✅
 - **AI Chat Interface**: Free-form conversation with AI models ✅
 - **Content Transfer**: Move text between chat and input boxes ✅
@@ -70,7 +70,7 @@ A sophisticated web application that transforms non-fiction text into compelling
 ### Backend
 - Express.js server
 - PostgreSQL database (Neon)
-- Optional Google OAuth login (Passport + connect-pg-simple sessions in `user_sessions` table); app data remains open-access single-user mode (all data under shared owner "jmk")
+- No authentication — open-access single-user mode (all data under shared owner "jmk")
 - Multer for file uploads
 - PDF/Word text extraction (pdf-parse, mammoth)
 - Document generation (jsPDF, docx)

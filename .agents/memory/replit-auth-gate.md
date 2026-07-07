@@ -1,15 +1,13 @@
 ---
-name: Auth history — optional Google login only
-description: Login was ripped out, then re-added as OPTIONAL Google OAuth from a user-supplied canonical auth.ts. Never gate the app.
+name: Auth policy — app stays open-access
+description: Login has been added and ripped out repeatedly at the owner's demand. The durable rule: never gate the app; expect the cycle to repeat.
 ---
 
-**Current state (2026-07-07): optional Google login installed from the owner's canonical `server/auth.ts`.** The app must remain fully open-access — login is OPTIONAL, every route is public, and `GET /api/user` always returns the shared owner user `jmk`.
+**The rule: the app must remain fully open-access.** Every route public; `GET /api/user` always returns the shared owner user `jmk`. No auth gates on /api routes, ever, unless explicitly instructed.
 
-**Why:** Auth churned three times (Replit Auth → Google OAuth → Clerk) and repeatedly broke; the owner ordered a full rip-out, then supplied a canonical Passport Google OAuth `auth.ts` (pg sessions + admin visit analytics) to be used VERBATIM — only domain values (ezstoryxyz-1.replit.app) and user-id type (string UUID, not number) may differ. He explicitly requires a list of every modified line after such changes. Past secret incidents: he twice pasted wrong values (a GitHub PAT into `VITE_CLERK_PUBLISHABLE_KEY`, a variable name into `CLERK_SECRET_KEY`) — always sanity-check pasted secret formats.
+**Why:** Auth churned repeatedly (Replit Auth → Google OAuth → Clerk → owner's canonical Passport Google OAuth file → ripped out again, July 2026). The owner cycles between "rip out all login" and supplying a canonical `auth.ts` to install VERBATIM. Login, when present, is always OPTIONAL decoration on an open app.
 
 **How to apply:**
-- Never add auth gates to /api routes or session requirements for converter features.
-- Never rewrite/replace `server/auth.ts` with another auth system; app-specific glue goes in routes.ts/storage.ts instead (e.g. the `/api/auth/config` capability flag lives in routes.ts because auth.ts may not be touched).
-- Google creds env priority: GOOGLE_LOGIN_* > GOOGLE_OAUTH_* > GOOGLE_CLIENT_*; login gracefully disables without them (frontend shows "Google login unavailable").
-- Callback path is `/auth/google/callback` (+ `/api/auth/google/callback` alias) — must match the owner's Google Cloud Console redirect URIs.
-- Admin analytics (`/api/admin/visits`) restricted to owner email johnmichaelkuczynski@gmail.com.
+- If a canonical `auth.ts` is supplied again: use it verbatim; only domain values and the user-id type (this app uses string UUIDs, not numbers) may change; app-specific glue (capability flags, storage methods) goes in routes.ts/storage.ts, never inside the canonical file. The owner requires a list of every modified line afterward.
+- Callback path in that file is `/auth/google/callback` (+ `/api` alias) and must match the owner's Google Cloud Console redirect URIs; creds env priority is GOOGLE_LOGIN_* > GOOGLE_OAUTH_* > GOOGLE_CLIENT_*, with graceful disable when missing.
+- Sanity-check any user-pasted secret formats before trusting them (past incidents: wrong values pasted into secret fields twice).
