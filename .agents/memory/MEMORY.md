@@ -1,1 +1,1 @@
-- [Login access gate](replit-auth-gate.md) — Clerk (@clerk/clerk-react + @clerk/backend) gates a single-owner app; frontend SignIn → POST /api/auth/clerk verifies token, binds session.userId to owner 'jmk'.
+- [Login access gate](replit-auth-gate.md) — ALL login intentionally ripped out (July 2026) at user demand; app is open-access single-user ('jmk'). Do not re-add auth without explicit instruction.

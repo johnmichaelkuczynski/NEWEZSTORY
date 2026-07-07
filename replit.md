@@ -50,9 +50,7 @@ A sophisticated web application that transforms non-fiction text into compelling
 
 ### Advanced Features
 - **Bi-directional Conversion**: Both Fiction→Non-fiction AND Non-fiction→Fiction converters ✅
-- **User Authentication**: Secure login with Replit Auth (Google, GitHub, X, Apple, email/password) ✅
-- **Payment Integration**: Stripe payment for premium access ($9.99) ✅
-- **Protected Features**: Both converters, rewrite, and chat require authentication and payment ✅
+- **No Login System**: All login/auth intentionally removed (2026-07-07) at user request — app is open-access, single-user mode (all data under shared owner "jmk") ✅
 - **Rewrite Output**: Iteratively improve output with custom instructions ✅
 - **AI Chat Interface**: Free-form conversation with AI models ✅
 - **Content Transfer**: Move text between chat and input boxes ✅

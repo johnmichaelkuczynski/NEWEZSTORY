@@ -41,7 +41,6 @@ import {
   runSyntheticUserStream,
   runQualityControlStream,
 } from "./diagnostics";
-import { setupClerkAuth } from "./clerk-auth";
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -64,11 +63,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Ensure the single user exists on startup
   await getOrCreateSingleUser();
 
-  // Clerk auth bridge — the app's login gate. Registers POST /api/auth/clerk
-  // (verifies the Clerk session token and binds it to the shared owner account)
-  // and GET /api/logout.
-  setupClerkAuth(app);
-
   const publicUser = (user: any) => ({
     id: user.id,
     username: user.username,
@@ -79,31 +73,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     deepseekCredits: user.deepseekCredits,
   });
 
-  // Current user — session-derived. Returns null when not logged in so the
-  // frontend gate can require a login.
-  app.get("/api/user", async (req, res) => {
+  // Current user — no login system; always the single shared user.
+  app.get("/api/user", async (_req, res) => {
     try {
-      if (!req.session.userId) return res.json({ user: null });
-      const user = await storage.getUserById(req.session.userId);
-      if (!user) return res.json({ user: null });
+      const user = await getOrCreateSingleUser();
       res.json({ user: publicUser(user) });
     } catch (error) {
       console.error("Get user error:", error);
       res.status(500).json({ error: "Failed to get user" });
     }
   });
-
-  // ===== Auth gate: every /api route registered below requires a session. =====
-  // Public routes are matched before this guard and stay open: GET /api/user
-  // (returns null when logged out) plus the Clerk auth routes registered by
-  // setupClerkAuth (POST /api/auth/clerk, GET /api/logout).
-  const requireAuth = (req: Request, res: Response, next: NextFunction) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Authentication required" });
-    }
-    next();
-  };
-  app.use("/api", requireAuth);
 
 
   // Fiction-to-nonfiction endpoint (defictionalize)
