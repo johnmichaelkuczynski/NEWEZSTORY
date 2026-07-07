@@ -63,6 +63,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Ensure the single user exists on startup
   await getOrCreateSingleUser();
 
+  // Auth capability flag — lets the frontend hide/disable the Google login
+  // button when OAuth credentials are not configured (auth.ts disables the
+  // /api/auth/google routes in that case). Kept outside auth.ts on purpose:
+  // the canonical auth file must not be modified.
+  app.get("/api/auth/config", (_req, res) => {
+    const googleEnabled = !!(
+      (process.env.GOOGLE_LOGIN_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID) &&
+      (process.env.GOOGLE_LOGIN_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET)
+    );
+    res.json({ googleEnabled });
+  });
+
   const publicUser = (user: any) => ({
     id: user.id,
     username: user.username,

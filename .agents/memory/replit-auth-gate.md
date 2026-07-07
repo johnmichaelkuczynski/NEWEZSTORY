@@ -3,7 +3,7 @@ name: Auth policy — app stays open-access
 description: Login has been added and ripped out repeatedly at the owner's demand. The durable rule: never gate the app; expect the cycle to repeat.
 ---
 
-**The rule: the app must remain fully open-access.** Every route public; `GET /api/user` always returns the shared owner user `jmk`. No auth gates on /api routes, ever, unless explicitly instructed.
+**The rule: the app must remain fully open-access.** Every route public; `GET /api/user` always returns the shared owner user `jmk`. No auth gates on /api routes, ever, unless explicitly instructed. (As of later 2026-07-07: canonical Google login is INSTALLED again, as optional decoration — the cycle repeated same-day; a full prior install lives in git history, so restore-from-commit is the fastest reinstall path.)
 
 **Why:** Auth churned repeatedly (Replit Auth → Google OAuth → Clerk → owner's canonical Passport Google OAuth file → ripped out again, July 2026). The owner cycles between "rip out all login" and supplying a canonical `auth.ts` to install VERBATIM. Login, when present, is always OPTIONAL decoration on an open app.
 
