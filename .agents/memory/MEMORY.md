@@ -1,1 +1,2 @@
 - [Auth history](replit-auth-gate.md) — login ripped out AGAIN (July 2026) right after installing owner's canonical auth.ts; app open-access ('jmk'); owner cycles rip-out → canonical file; never gate /api.
+- [Session-store index collision](session-store-index-collision.md) — connect-pg-simple hardcodes index `IDX_session_expire`; a leftover Replit-Auth `sessions` table with the same index blanks the app; prod fix needs a re-publish.
