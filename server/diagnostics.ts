@@ -44,7 +44,7 @@ const REQUIRED_SECRETS = [
   "PERPLEXITY_API_KEY",
 ];
 
-const OPTIONAL_SECRETS = ["SESSION_SECRET"];
+const OPTIONAL_SECRETS: string[] = [];
 
 async function pingModel(model: AIModel): Promise<{ chars: number; firstChunkMs: number }> {
   const start = Date.now();

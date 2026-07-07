@@ -70,9 +70,7 @@ A sophisticated web application that transforms non-fiction text into compelling
 ### Backend
 - Express.js server
 - PostgreSQL database (Neon)
-- Replit Auth with OpenID Connect
-- Stripe payment processing
-- Session management with connect-pg-simple
+- No authentication — open-access single-user mode (all data under shared owner "jmk")
 - Multer for file uploads
 - PDF/Word text extraction (pdf-parse, mammoth)
 - Document generation (jsPDF, docx)
@@ -99,9 +97,6 @@ VITE_STRIPE_PUBLIC_KEY=your_stripe_public_key
 
 # Database (auto-configured by Replit)
 DATABASE_URL=auto_configured
-
-# Session (auto-configured by Replit)
-SESSION_SECRET=auto_configured
 ```
 
 ## Recent Changes
