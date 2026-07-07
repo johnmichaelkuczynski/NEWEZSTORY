@@ -18,9 +18,11 @@ import {
   type TractatusArchive,
   type InsertTractatusArchive,
   type TranscriptEntry,
+  visits,
+  type Visit,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, inArray, ne } from "drizzle-orm";
+import { eq, desc, and, inArray, ne, gte } from "drizzle-orm";
 
 export interface IStorage {
   getUserById(id: string): Promise<User | undefined>;
@@ -29,6 +31,11 @@ export interface IStorage {
   getUserByGoogleId(googleId: string): Promise<User | undefined>;
   createUser(user: UpsertUser): Promise<User>;
   updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined>;
+  createUserWithGoogle(data: { username: string; googleId: string; email: string | null; displayName: string | null }): Promise<User>;
+  updateUserGoogle(id: string, data: { googleId?: string; displayName?: string | null }): Promise<User>;
+  recordVisit(userId: string, email: string | null): Promise<void>;
+  getVisits(limit: number): Promise<Visit[]>;
+  getVisitTimestampsSince(since: Date | null): Promise<Date[]>;
   updateUserCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', credits: string): Promise<User | undefined>;
   deductCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', wordsUsed: number): Promise<boolean>;
 
@@ -102,6 +109,50 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, id))
       .returning();
     return user;
+  }
+
+  async createUserWithGoogle(data: { username: string; googleId: string; email: string | null; displayName: string | null }): Promise<User> {
+    // Ensure username uniqueness (append suffix on collision)
+    let username = data.username;
+    if (await this.getUserByUsername(username)) {
+      username = `${username}_${data.googleId.substring(0, 6)}`;
+    }
+    const [user] = await db
+      .insert(users)
+      .values({
+        username,
+        password: null,
+        googleId: data.googleId,
+        email: data.email,
+        displayName: data.displayName,
+      })
+      .returning();
+    return user;
+  }
+
+  async updateUserGoogle(id: string, data: { googleId?: string; displayName?: string | null }): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set(data)
+      .where(eq(users.id, id))
+      .returning();
+    if (!user) throw new Error(`User not found: ${id}`);
+    return user;
+  }
+
+  async recordVisit(userId: string, email: string | null): Promise<void> {
+    await db.insert(visits).values({ userId, email });
+  }
+
+  async getVisits(limit: number): Promise<Visit[]> {
+    return db.select().from(visits).orderBy(desc(visits.visitedAt)).limit(limit);
+  }
+
+  async getVisitTimestampsSince(since: Date | null): Promise<Date[]> {
+    const rows = since
+      ? await db.select({ visitedAt: visits.visitedAt }).from(visits).where(gte(visits.visitedAt, since))
+      : await db.select({ visitedAt: visits.visitedAt }).from(visits);
+    return rows.map((r) => r.visitedAt);
   }
 
   async updateUserCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', credits: string): Promise<User | undefined> {

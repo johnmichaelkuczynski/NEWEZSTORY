@@ -1,1 +1,1 @@
-- [Login access gate](replit-auth-gate.md) — ALL login intentionally ripped out (July 2026) at user demand; app is open-access single-user ('jmk'). Do not re-add auth without explicit instruction.
+- [Auth: optional Google login](replit-auth-gate.md) — owner's canonical auth.ts installed verbatim (July 2026); login OPTIONAL, app stays open-access ('jmk'); never gate /api or rewrite auth.ts.
