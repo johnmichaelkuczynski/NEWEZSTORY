@@ -3,17 +3,6 @@ import { createInsertSchema } from "drizzle-zod";
 import { pgTable, text, boolean, timestamp, varchar, index, jsonb, integer } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-// Session storage table for Replit Auth
-export const sessions = pgTable(
-  "sessions",
-  {
-    sid: varchar("sid").primaryKey(),
-    sess: jsonb("sess").notNull(),
-    expire: timestamp("expire").notNull(),
-  },
-  (table) => [index("IDX_session_expire").on(table.expire)],
-);
-
 // User schema for database with simple auth and credits
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
