@@ -50,7 +50,7 @@ A sophisticated web application that transforms non-fiction text into compelling
 
 ### Advanced Features
 - **Bi-directional Conversion**: Both Fiction→Non-fiction AND Non-fiction→Fiction converters ✅
-- **Optional Google Login** (2026-07-07, reinstalled): Canonical `server/auth.ts` (Passport Google OAuth + pg-backed sessions + admin visit analytics) installed verbatim from user-provided file; only domain values (ezstoryxyz-1.replit.app) and user-id type (string UUID) changed. Login is OPTIONAL — app stays fully open-access (all converter data under shared owner "jmk"); no /api gating. AuthControls (Sign in with Google / Log out) in both page headers. ✅
+- **Required Google Login + Per-User Data** (2026-07-08): App now REQUIRES Google login and isolates data per account. `server/auth.ts` (Passport Google OAuth + pg-backed `user_sessions` + admin visit analytics) unchanged. Frontend `AuthGate` in `client/src/App.tsx` shows a login screen until signed in. Every data/AI endpoint in `server/routes.ts` is gated by `isAuthenticated`; the old single shared owner "jmk" is gone — each request uses `req.user.id`, with ownership guards (`requireOwnBook`/`requireOwnProject`/`requireOwnSession`) returning 403/404 on cross-user access. `/api/auth/config` stays public so the login button can render. Uses the user's own Neon Postgres DB (via `DATABASE_URL`). ✅
 - **Rewrite Output**: Iteratively improve output with custom instructions ✅
 - **AI Chat Interface**: Free-form conversation with AI models ✅
 - **Content Transfer**: Move text between chat and input boxes ✅

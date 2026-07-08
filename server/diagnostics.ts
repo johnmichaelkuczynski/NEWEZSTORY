@@ -60,7 +60,7 @@ async function pingModel(model: AIModel): Promise<{ chars: number; firstChunkMs:
   return { chars, firstChunkMs };
 }
 
-function buildChecks(): CheckDef[] {
+function buildChecks(userId: string): CheckDef[] {
   return [
     // ---------- Group 1: Environment ----------
     {
@@ -139,10 +139,8 @@ function buildChecks(): CheckDef[] {
       group: "Storage",
       label: "Project / session CRUD round-trip",
       run: async () => {
-        const user = await storage.getUserByUsername("jmk");
-        if (!user) return { status: "fail", detail: "Single user 'jmk' not found." };
         const proj = await storage.createChatProject({
-          userId: user.id,
+          userId,
           name: "__diagnostic_temp__",
           description: "auto-created by diagnostic; safe to delete",
         });
@@ -251,10 +249,8 @@ function buildChecks(): CheckDef[] {
       group: "Workspace Memory",
       label: "End-to-end: chat → tractatus update → memory written",
       run: async () => {
-        const user = await storage.getUserByUsername("jmk");
-        if (!user) return { status: "fail", detail: "Single user 'jmk' not found." };
         const proj = await storage.createChatProject({
-          userId: user.id,
+          userId,
           name: "__diagnostic_e2e__",
           description: "auto-created by diagnostic; safe to delete",
         });
@@ -334,7 +330,7 @@ async function collectStream(
   return out.trim();
 }
 
-function buildSyntheticChecks(): CheckDef[] {
+function buildSyntheticChecks(_userId: string): CheckDef[] {
   const sampleNonFiction =
     "Photosynthesis is the process by which green plants convert sunlight, water, and carbon dioxide into glucose and oxygen. It sustains nearly all life on Earth.";
   const sampleFiction =
@@ -455,7 +451,7 @@ Respond with ONLY a JSON object, no markdown, in exactly this form:
   };
 }
 
-function buildQualityChecks(): CheckDef[] {
+function buildQualityChecks(_userId: string): CheckDef[] {
   const sourceNonFiction =
     "The printing press, invented by Johannes Gutenberg around 1440, dramatically lowered the cost of books and accelerated the spread of literacy and ideas across Europe.";
 
@@ -586,16 +582,17 @@ async function* runChecks(checks: CheckDef[]): AsyncGenerator<CheckEvent> {
 }
 
 // Normal full system diagnostic (env, db, storage, AI pings, tractatus e2e).
-export function runDiagnosticsStream(): AsyncGenerator<CheckEvent> {
-  return runChecks(buildChecks());
+// Temp diagnostic records are created under the authenticated user's id.
+export function runDiagnosticsStream(userId: string): AsyncGenerator<CheckEvent> {
+  return runChecks(buildChecks(userId));
 }
 
 // Synthetic-user diagnostic — exercises real product surfaces end-to-end.
-export function runSyntheticUserStream(): AsyncGenerator<CheckEvent> {
-  return runChecks(buildSyntheticChecks());
+export function runSyntheticUserStream(userId: string): AsyncGenerator<CheckEvent> {
+  return runChecks(buildSyntheticChecks(userId));
 }
 
 // OpenAI-based quality-control diagnostic — judges output legitimacy + GPTZero.
-export function runQualityControlStream(): AsyncGenerator<CheckEvent> {
-  return runChecks(buildQualityChecks());
+export function runQualityControlStream(userId: string): AsyncGenerator<CheckEvent> {
+  return runChecks(buildQualityChecks(userId));
 }

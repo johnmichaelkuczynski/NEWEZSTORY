@@ -1,2 +1,3 @@
 - [Auth history](replit-auth-gate.md) — login ripped out AGAIN (July 2026) right after installing owner's canonical auth.ts; app open-access ('jmk'); owner cycles rip-out → canonical file; never gate /api.
 - [Session-store index collision](session-store-index-collision.md) — connect-pg-simple hardcodes index `IDX_session_expire`; a leftover Replit-Auth `sessions` table with the same index blanks the app; prod fix needs a re-publish.
+- [Auth & per-user data model](auth-per-user-model.md) — app requires Google login; per-user isolation via req.user.id + ownership guards; drop legacy `sessions` table (IDX_session_expire collision).

@@ -36,6 +36,7 @@ import {
   generateTxtDocument,
 } from "./file-processor";
 import { storage } from "./storage";
+import { isAuthenticated } from "./auth";
 import {
   runDiagnosticsStream,
   runSyntheticUserStream,
@@ -44,24 +45,35 @@ import {
 
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Single-user mode: everything is stored under this user
-const SINGLE_USER_USERNAME = "jmk";
+// Multi-user mode: each Google account owns its own data. The logged-in user's
+// id comes from the authenticated session (req.user), populated by Passport in
+// setupAuth(). Every data/AI route below is gated by isAuthenticated.
+const uid = (req: any): string => req.user.id;
 
-async function getOrCreateSingleUser() {
-  let user = await storage.getUserByUsername(SINGLE_USER_USERNAME);
-  if (!user) {
-    user = await storage.createUser({
-      username: SINGLE_USER_USERNAME,
-      password: null,
-    });
-    console.log(`[SINGLE_USER] Created user: ${user.username} (id: ${user.id})`);
-  }
-  return user;
+// Ownership guards — fetch a resource and confirm the logged-in user owns it.
+// On missing/not-owned they send the response and return null, so callers just
+// `if (!owned) return;`.
+async function requireOwnBook(req: any, res: any) {
+  const project = await storage.getBookProject(req.params.id);
+  if (!project) { res.status(404).json({ error: "Not found" }); return null; }
+  if (project.userId !== uid(req)) { res.status(403).json({ error: "Not authorized" }); return null; }
+  return project;
+}
+async function requireOwnProject(req: any, res: any) {
+  const project = await storage.getChatProject(req.params.id);
+  if (!project) { res.status(404).json({ error: "Not found" }); return null; }
+  if (project.userId !== uid(req)) { res.status(403).json({ error: "Not authorized" }); return null; }
+  return project;
+}
+async function requireOwnSession(req: any, res: any) {
+  const session = await storage.getChatSession(req.params.id);
+  if (!session) { res.status(404).json({ error: "Not found" }); return null; }
+  const project = await storage.getChatProject(session.projectId);
+  if (!project || project.userId !== uid(req)) { res.status(403).json({ error: "Not authorized" }); return null; }
+  return { session, project };
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Ensure the single user exists on startup
-  await getOrCreateSingleUser();
 
   // Auth capability flag — lets the frontend hide/disable the Google login
   // button when OAuth credentials are not configured (auth.ts disables the
@@ -85,10 +97,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     deepseekCredits: user.deepseekCredits,
   });
 
-  // Current user — no login system; always the single shared user.
-  app.get("/api/user", async (_req, res) => {
+  // Current user — requires a Google login; returns the authenticated user.
+  app.get("/api/user", isAuthenticated, async (req, res) => {
     try {
-      const user = await getOrCreateSingleUser();
+      const user = await storage.getUserById(uid(req));
+      if (!user) return res.status(404).json({ error: "User not found" });
       res.json({ user: publicUser(user) });
     } catch (error) {
       console.error("Get user error:", error);
@@ -98,7 +111,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 
   // Fiction-to-nonfiction endpoint (defictionalize)
-  app.post("/api/defictionalize", async (req, res) => {
+  app.post("/api/defictionalize", isAuthenticated, async (req, res) => {
     try {
       const { inputText, instructions, styleSample, model } = req.body;
 
@@ -147,15 +160,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const activeBookGenerations = new Map<string, AbortController>();
 
   // Start (and stream) a new book generation
-  app.post("/api/book/generate", async (req, res) => {
+  app.post("/api/book/generate", isAuthenticated, async (req, res) => {
     let projectId: string | null = null;
     try {
       const data = startBookSchema.parse(req.body);
-      const user = await getOrCreateSingleUser();
 
       // Create project record
       const project = await storage.createBookProject({
-        userId: user.id,
+        userId: uid(req),
         premise: data.premise,
         instructions: data.instructions,
         styleSample: data.styleSample,
@@ -217,10 +229,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // List all books
-  app.get("/api/books", async (_req, res) => {
+  app.get("/api/books", isAuthenticated, async (req, res) => {
     try {
-      const user = await getOrCreateSingleUser();
-      const books = await storage.listBookProjects(user.id);
+      const books = await storage.listBookProjects(uid(req));
       // Strip large fields for the list view
       res.json({
         books: books.map((b) => ({
@@ -240,10 +251,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get a single book project (full text + outline + bible)
-  app.get("/api/book/:id", async (req, res) => {
+  app.get("/api/book/:id", isAuthenticated, async (req, res) => {
     try {
-      const project = await storage.getBookProject(req.params.id);
-      if (!project) return res.status(404).json({ error: "Not found" });
+      const project = await requireOwnBook(req, res);
+      if (!project) return;
       res.json({ project });
     } catch (error) {
       console.error("Get book error:", error);
@@ -252,7 +263,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Cancel an in-flight generation
-  app.post("/api/book/:id/cancel", async (req, res) => {
+  app.post("/api/book/:id/cancel", isAuthenticated, async (req, res) => {
+    const owned = await requireOwnBook(req, res);
+    if (!owned) return;
     const ctrl = activeBookGenerations.get(req.params.id);
     if (ctrl) {
       ctrl.abort();
@@ -262,8 +275,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete a book
-  app.delete("/api/book/:id", async (req, res) => {
+  app.delete("/api/book/:id", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnBook(req, res);
+      if (!owned) return;
       const ctrl = activeBookGenerations.get(req.params.id);
       if (ctrl) ctrl.abort();
       activeBookGenerations.delete(req.params.id);
@@ -285,7 +300,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   //   /api/diagnostics/synthetic  — synthetic user driving real product flows
   //   /api/diagnostics/quality    — OpenAI quality-control + GPTZero detection
   const streamDiagnostic = (
-    runner: () => AsyncGenerator<import("./diagnostics").CheckEvent>,
+    runner: (userId: string) => AsyncGenerator<import("./diagnostics").CheckEvent>,
   ) =>
     async (req: any, res: any) => {
       res.setHeader("Content-Type", "text/event-stream");
@@ -311,7 +326,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       try {
-        for await (const ev of runner()) {
+        for await (const ev of runner(uid(req))) {
           if (aborted) break;
           send(ev);
         }
@@ -324,15 +339,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     };
 
-  app.post("/api/diagnostics/run", streamDiagnostic(runDiagnosticsStream));
-  app.post("/api/diagnostics/synthetic", streamDiagnostic(runSyntheticUserStream));
-  app.post("/api/diagnostics/quality", streamDiagnostic(runQualityControlStream));
+  app.post("/api/diagnostics/run", isAuthenticated, streamDiagnostic(runDiagnosticsStream));
+  app.post("/api/diagnostics/synthetic", isAuthenticated, streamDiagnostic(runSyntheticUserStream));
+  app.post("/api/diagnostics/quality", isAuthenticated, streamDiagnostic(runQualityControlStream));
 
   // List user's projects (Tier 1 only — summaries are hidden)
-  app.get("/api/projects", async (_req, res) => {
+  app.get("/api/projects", isAuthenticated, async (req, res) => {
     try {
-      const user = await getOrCreateSingleUser();
-      const projects = await storage.listChatProjects(user.id);
+      const projects = await storage.listChatProjects(uid(req));
       res.json({
         projects: projects.map((p) => ({
           id: p.id,
@@ -351,12 +365,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create a project
-  app.post("/api/projects", async (req, res) => {
+  app.post("/api/projects", isAuthenticated, async (req, res) => {
     try {
       const data = createProjectSchema.parse(req.body);
-      const user = await getOrCreateSingleUser();
       const project = await storage.createChatProject({
-        userId: user.id,
+        userId: uid(req),
         name: data.name,
         description: data.description,
       });
@@ -368,10 +381,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get one project (full tree included)
-  app.get("/api/projects/:id", async (req, res) => {
+  app.get("/api/projects/:id", isAuthenticated, async (req, res) => {
     try {
-      const project = await storage.getChatProject(req.params.id);
-      if (!project) return res.status(404).json({ error: "Not found" });
+      const project = await requireOwnProject(req, res);
+      if (!project) return;
       const staleness = computeStaleness(project);
       res.json({ project, staleness });
     } catch (e) {
@@ -381,8 +394,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Rename / update project
-  app.patch("/api/projects/:id", async (req, res) => {
+  app.patch("/api/projects/:id", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnProject(req, res);
+      if (!owned) return;
       const data = updateProjectSchema.parse(req.body);
       const project = await storage.updateChatProject(req.params.id, data);
       res.json({ project });
@@ -392,8 +407,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete project (cascades to sessions, archives, child summaries)
-  app.delete("/api/projects/:id", async (req, res) => {
+  app.delete("/api/projects/:id", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnProject(req, res);
+      if (!owned) return;
       await storage.deleteChatProject(req.params.id);
       res.json({ ok: true });
     } catch (e) {
@@ -403,8 +420,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Memory hierarchy: all tiers + archive count
-  app.get("/api/projects/:id/memory-hierarchy", async (req, res) => {
+  app.get("/api/projects/:id/memory-hierarchy", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnProject(req, res);
+      if (!owned) return;
       const tiers = await loadTieredMemory(req.params.id);
       const archives = await storage.listTractatusArchives(req.params.id);
       res.json({
@@ -424,8 +443,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ===== Sessions =====
 
-  app.get("/api/projects/:id/sessions", async (req, res) => {
+  app.get("/api/projects/:id/sessions", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnProject(req, res);
+      if (!owned) return;
       const sessions = await storage.listChatSessions(req.params.id);
       res.json({
         sessions: sessions.map((s) => ({
@@ -442,11 +463,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/projects/:id/sessions", async (req, res) => {
+  app.post("/api/projects/:id/sessions", isAuthenticated, async (req, res) => {
     try {
+      const project = await requireOwnProject(req, res);
+      if (!project) return;
       const data = createChatSessionSchema.parse(req.body);
-      const project = await storage.getChatProject(req.params.id);
-      if (!project) return res.status(404).json({ error: "Project not found" });
       const session = await storage.createChatSession({
         projectId: req.params.id,
         title: data.title || "Untitled chat",
@@ -457,18 +478,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/sessions/:id", async (req, res) => {
+  app.get("/api/sessions/:id", isAuthenticated, async (req, res) => {
     try {
-      const session = await storage.getChatSession(req.params.id);
-      if (!session) return res.status(404).json({ error: "Not found" });
-      res.json({ session });
+      const owned = await requireOwnSession(req, res);
+      if (!owned) return;
+      res.json({ session: owned.session });
     } catch (e) {
       res.status(500).json({ error: "Failed to get session" });
     }
   });
 
-  app.patch("/api/sessions/:id", async (req, res) => {
+  app.patch("/api/sessions/:id", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnSession(req, res);
+      if (!owned) return;
       const data = updateChatSessionSchema.parse(req.body);
       const session = await storage.updateChatSessionTitle(req.params.id, data.title);
       res.json({ session });
@@ -477,8 +500,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/sessions/:id", async (req, res) => {
+  app.delete("/api/sessions/:id", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnSession(req, res);
+      if (!owned) return;
       await storage.deleteChatSession(req.params.id);
       res.json({ ok: true });
     } catch (e) {
@@ -489,13 +514,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Main project chat endpoint — SSE streams response,
   // injects tractatus tree + cross-session context as system prompt,
   // persists user message + full assistant response into the session transcript.
-  app.post("/api/sessions/:id/chat", async (req, res) => {
+  app.post("/api/sessions/:id/chat", isAuthenticated, async (req, res) => {
     try {
+      const owned = await requireOwnSession(req, res);
+      if (!owned) return;
+      const { session, project } = owned;
       const data = projectChatRequestSchema.parse(req.body);
-      const session = await storage.getChatSession(req.params.id);
-      if (!session) return res.status(404).json({ error: "Session not found" });
-      const project = await storage.getChatProject(session.projectId);
-      if (!project) return res.status(404).json({ error: "Project not found" });
 
       // Build context
       const tiers = await loadTieredMemory(project.id);
@@ -607,11 +631,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Tractatus update — derive new nodes from the most recent exchange and merge them.
   // Triggered by the client AFTER the chat response completes; runs in background.
-  app.post("/api/sessions/:id/tractatus-update", async (req, res) => {
+  app.post("/api/sessions/:id/tractatus-update", isAuthenticated, async (req, res) => {
     try {
       const { model } = req.body;
-      const session = await storage.getChatSession(req.params.id);
-      if (!session) return res.status(404).json({ error: "Session not found" });
+      const owned = await requireOwnSession(req, res);
+      if (!owned) return;
+      const session = owned.session;
       const transcript = session.transcript || [];
       if (transcript.length < 2) {
         return res.status(400).json({ error: "Need at least one exchange to update tree" });
@@ -667,7 +692,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // File upload endpoint
-  app.post("/api/upload", upload.single("file"), async (req, res) => {
+  app.post("/api/upload", isAuthenticated, upload.single("file"), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
@@ -702,10 +727,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ============================================================================
   // CROSS-CHUNK COHERENCE (CC) — long-document 3-pass pipeline
   // ============================================================================
-  app.post("/api/coherence/run", async (req, res) => {
+  app.post("/api/coherence/run", isAuthenticated, async (req, res) => {
     try {
       const data = coherenceRunRequestSchema.parse(req.body);
-      const user = await getOrCreateSingleUser();
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -724,7 +748,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       req.on("close", () => { clientClosed = true; });
 
       for await (const evt of runCoherenceJob({
-        userId: user.id,
+        userId: uid(req),
         mode: data.mode,
         model: data.model,
         inputText: data.inputText,
@@ -752,16 +776,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/coherence/jobs/:id", async (req, res) => {
+  app.get("/api/coherence/jobs/:id", isAuthenticated, async (req, res) => {
     try {
-      const user = await getOrCreateSingleUser();
       const { coherenceJobs, coherenceChunks } = await import("@shared/schema");
       const { eq, asc } = await import("drizzle-orm");
       const { db } = await import("./db");
       const [job] = await db.select().from(coherenceJobs).where(eq(coherenceJobs.id, req.params.id));
       if (!job) return res.status(404).json({ error: "Job not found" });
       // Ownership check — even in single-user mode, refuse to leak jobs from other user rows
-      if (job.userId !== user.id) return res.status(403).json({ error: "Not authorized" });
+      if (job.userId !== uid(req)) return res.status(403).json({ error: "Not authorized" });
       const chunks = await db
         .select()
         .from(coherenceChunks)
@@ -774,7 +797,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/fictionalize", async (req, res) => {
+  app.post("/api/fictionalize", isAuthenticated, async (req, res) => {
     try {
       const data = fictionalizeRequestSchema.parse(req.body);
 
@@ -812,7 +835,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Rewrite endpoint with streaming and credit tracking
-  app.post("/api/rewrite", async (req, res) => {
+  app.post("/api/rewrite", isAuthenticated, async (req, res) => {
     try {
       const data = rewriteRequestSchema.parse(req.body);
 
@@ -849,7 +872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Chat endpoint with streaming
-  app.post("/api/chat", async (req, res) => {
+  app.post("/api/chat", isAuthenticated, async (req, res) => {
     try {
       const data = chatRequestSchema.parse(req.body);
       
@@ -890,7 +913,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Download endpoint
-  app.post("/api/download", async (req, res) => {
+  app.post("/api/download", isAuthenticated, async (req, res) => {
     try {
       const { text, format } = req.body;
 
