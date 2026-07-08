@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-export function setupAuth(app: Express) {
+export async function setupAuth(app: Express) {
   // Strip invisible characters (non-breaking spaces, zero-width chars, BOM) and
   // surrounding whitespace that often sneak in when secrets are copy-pasted.
   const sanitizeSecret = (v?: string) =>
@@ -64,11 +64,35 @@ export function setupAuth(app: Express) {
     console.log('Session pool connected to database');
   });
 
-  // Session setup with database storage
+  // Ensure the session table exists idempotently. connect-pg-simple's built-in
+  // createTableIfMissing runs a non-idempotent `CREATE INDEX "IDX_session_expire"`
+  // which crashes app startup (Postgres error 42P07 "relation already exists") if
+  // that index name is already present — e.g. left over from a prior/legacy
+  // session table. Creating the table and index ourselves with IF NOT EXISTS makes
+  // startup safe to re-run and keeps deployments from crash-looping.
+  try {
+    await pool.query(
+      `CREATE TABLE IF NOT EXISTS "user_sessions" (
+         "sid" varchar NOT NULL COLLATE "default",
+         "sess" json NOT NULL,
+         "expire" timestamp(6) NOT NULL,
+         CONSTRAINT "user_sessions_pkey" PRIMARY KEY ("sid")
+       );
+       CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "user_sessions" ("expire");`,
+    );
+  } catch (err) {
+    console.error('Failed to ensure user_sessions table:', err);
+    // In production a broken session store means nobody can log in — fail fast so
+    // the deploy healthcheck surfaces the problem instead of booting half-working.
+    if (process.env.NODE_ENV === 'production') throw err;
+  }
+
+  // Session setup with database storage. createTableIfMissing is false because we
+  // create the table above with idempotent DDL (see comment above).
   const pgStore = new PgSession({
     pool,
     tableName: 'user_sessions',
-    createTableIfMissing: true,
+    createTableIfMissing: false,
     errorLog: console.error.bind(console, 'Session store error:'),
   });
 
