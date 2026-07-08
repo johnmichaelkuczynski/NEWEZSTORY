@@ -159,6 +159,18 @@ export async function setupAuth(app: Express) {
       next();
     });
 
+    // Neutralize the Google OAuth entry points in dev. Registered BEFORE the real
+    // Google routes below so these win (Express uses first-match per method+path).
+    // Clicking "Sign in with Google" (or a stale/cached OAuth tab) would otherwise
+    // hit Google and return a 403 because the dev domain/account isn't authorized
+    // on the OAuth client. In dev the bypass already logs the owner in, so we just
+    // bounce straight back to the app instead of ever contacting Google.
+    const devLoginBounce = (_req: any, res: any) => res.redirect("/");
+    app.get("/api/auth/google", devLoginBounce);
+    app.get("/auth/google", devLoginBounce);
+    app.get("/auth/google/callback", devLoginBounce);
+    app.get("/api/auth/google/callback", devLoginBounce);
+
     console.warn(
       "⚠️  DEV AUTH BYPASS ACTIVE — every request is auto-logged-in as the owner. This never runs in production."
     );
