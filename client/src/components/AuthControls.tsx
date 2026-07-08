@@ -1,7 +1,8 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
-import { LogIn, LogOut, Loader2 } from "lucide-react";
+import { LogOut, Loader2, ShieldCheck } from "lucide-react";
 import { SiGoogle } from "react-icons/si";
 
 interface AuthUserResponse {
@@ -11,6 +12,7 @@ interface AuthUserResponse {
     username: string;
     email?: string | null;
     displayName?: string | null;
+    isAdmin?: boolean;
   } | null;
 }
 
@@ -51,6 +53,18 @@ export function AuthControls() {
     const name = data.user.displayName || data.user.username;
     return (
       <div className="flex items-center gap-2">
+        {data.user.isAdmin && (
+          <Link href="/administrative">
+            <Button
+              size="sm"
+              className="bg-gradient-to-r from-slate-700 to-slate-900 hover:from-slate-800 hover:to-black text-white"
+              data-testid="button-administrative"
+            >
+              <ShieldCheck className="h-4 w-4 mr-2" />
+              Administrative
+            </Button>
+          </Link>
+        )}
         <span
           className="text-sm text-muted-foreground max-w-[140px] truncate hidden md:inline"
           title={data.user.email || name}

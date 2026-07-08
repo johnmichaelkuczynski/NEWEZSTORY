@@ -12,6 +12,7 @@ import FictionToNonfiction from "@/pages/FictionToNonfiction";
 import BookGenerator from "@/pages/BookGenerator";
 import Workspace from "@/pages/Workspace";
 import Diagnostic from "@/pages/Diagnostic";
+import Administrative from "@/pages/Administrative";
 import NotFound from "@/pages/not-found";
 
 interface AuthUserResponse {
@@ -32,6 +33,7 @@ function Router() {
       <Route path="/book" component={BookGenerator} />
       <Route path="/workspace" component={Workspace} />
       <Route path="/diagnostic" component={Diagnostic} />
+      <Route path="/administrative" component={Administrative} />
       <Route component={NotFound} />
     </Switch>
   );
