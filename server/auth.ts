@@ -122,6 +122,49 @@ export async function setupAuth(app: Express) {
   app.use(passport.initialize());
   app.use(passport.session());
 
+  // --- DEV-ONLY AUTH BYPASS ---------------------------------------------
+  // In the Replit development environment the Google sign-in wall makes it
+  // impossible to work on the app (OAuth redirect can't complete inside the
+  // preview iframe). When NODE_ENV !== "production" we auto-authenticate every
+  // request as the owner account so the app is fully usable. This block is
+  // strictly gated on the dev environment and NEVER runs in production
+  // (production is started with NODE_ENV=production).
+  if (process.env.NODE_ENV !== "production") {
+    let cachedDevUser: Express.User | null = null;
+    const ensureDevUser = async (): Promise<Express.User> => {
+      if (cachedDevUser) return cachedDevUser;
+      let user = await storage.getUserByEmail(ADMIN_EMAIL);
+      if (!user) {
+        user = await storage.createUserWithGoogle({
+          username: "dev-owner",
+          googleId: "dev-bypass",
+          email: ADMIN_EMAIL,
+          displayName: "Dev Owner",
+        });
+      }
+      cachedDevUser = user as Express.User;
+      return cachedDevUser;
+    };
+
+    app.use(async (req, _res, next) => {
+      try {
+        if (!req.isAuthenticated || !req.isAuthenticated()) {
+          const user = await ensureDevUser();
+          req.user = user;
+          (req as any).isAuthenticated = () => true;
+        }
+      } catch (err) {
+        console.error("Dev auth bypass error:", err);
+      }
+      next();
+    });
+
+    console.warn(
+      "⚠️  DEV AUTH BYPASS ACTIVE — every request is auto-logged-in as the owner. This never runs in production."
+    );
+  }
+  // ----------------------------------------------------------------------
+
   passport.serializeUser((user, done) => {
     done(null, user.id);
   });
