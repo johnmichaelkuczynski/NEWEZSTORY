@@ -60,8 +60,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Session store + Google OAuth. Awaited so the session table DDL completes
-  // before any request can touch the store (and before routes are registered).
+  // Open-access user context and anonymous visitor tracking. Awaited so the
+  // database-backed session store is ready before routes are registered.
   await setupAuth(app);
 
   const server = await registerRoutes(app);

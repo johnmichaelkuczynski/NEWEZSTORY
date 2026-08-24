@@ -1,10 +1,8 @@
-import passport from "passport";
-import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import type { Express, RequestHandler } from "express";
-import { storage } from "./storage";
 import pg from "pg";
+import { storage } from "./storage";
 
 declare global {
   namespace Express {
@@ -18,58 +16,30 @@ declare global {
   }
 }
 
+const OPEN_ACCESS_EMAIL = "johnmichaelkuczynski@gmail.com";
+
+/**
+ * Sets up anonymous open access.
+ *
+ * The app's database schema still associates books, projects, chat sessions,
+ * coherence jobs, and diagnostics with a user id. To preserve all of that
+ * functionality without requiring login, every request receives the same
+ * internal open-access user context. There is no authentication challenge,
+ * OAuth flow, account gate, or restricted route.
+ */
 export async function setupAuth(app: Express) {
-  // Strip invisible characters (non-breaking spaces, zero-width chars, BOM) and
-  // surrounding whitespace that often sneak in when secrets are copy-pasted.
-  const sanitizeSecret = (v?: string) =>
-    (v || "").replace(/[\u00A0\u200B\u200C\u200D\uFEFF]/g, "").trim();
+  app.set("trust proxy", 1);
 
-  // Google OAuth client credentials (owner-provided).
-  // GOOGLE_LOGIN_* names take priority — reusable across the owner's apps and
-  // free of collisions with stale account-vault entries under older GOOGLE_* names.
-  const clientID = sanitizeSecret(
-    process.env.GOOGLE_LOGIN_CLIENT_ID ||
-      process.env.GOOGLE_OAUTH_CLIENT_ID ||
-      process.env.GOOGLE_CLIENT_ID
-  );
-  const clientSecret = sanitizeSecret(
-    process.env.GOOGLE_LOGIN_CLIENT_SECRET ||
-      process.env.GOOGLE_OAUTH_CLIENT_SECRET ||
-      process.env.GOOGLE_CLIENT_SECRET
-  );
-
-  const googleEnabled = !!(clientID && clientSecret);
-
-  if (!googleEnabled) {
-    console.warn(
-      "Google OAuth credentials not found (GOOGLE_LOGIN_CLIENT_ID / GOOGLE_LOGIN_CLIENT_SECRET). Google login disabled."
-    );
-  }
-
-  // Trust proxy for production (behind Replit's proxy)
-  app.set('trust proxy', 1);
-
-  // Database-backed session store
   const PgSession = connectPgSimple(session);
   const pool = new pg.Pool({
     connectionString: process.env.NEON_DATABASE_URL || process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }
+    ssl: { rejectUnauthorized: false },
   });
 
-  pool.on('error', (err) => {
-    console.error('Session pool error:', err);
+  pool.on("error", (err) => {
+    console.error("Session pool error:", err);
   });
 
-  pool.on('connect', () => {
-    console.log('Session pool connected to database');
-  });
-
-  // Ensure the session table exists idempotently. connect-pg-simple's built-in
-  // createTableIfMissing runs a non-idempotent `CREATE INDEX "IDX_session_expire"`
-  // which crashes app startup (Postgres error 42P07 "relation already exists") if
-  // that index name is already present — e.g. left over from a prior/legacy
-  // session table. Creating the table and index ourselves with IF NOT EXISTS makes
-  // startup safe to re-run and keeps deployments from crash-looping.
   try {
     await pool.query(
       `CREATE TABLE IF NOT EXISTS "user_sessions" (
@@ -81,301 +51,95 @@ export async function setupAuth(app: Express) {
        CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "user_sessions" ("expire");`,
     );
   } catch (err) {
-    console.error('Failed to ensure user_sessions table:', err);
-    // In production a broken session store means nobody can log in — fail fast so
-    // the deploy healthcheck surfaces the problem instead of booting half-working.
-    if (process.env.NODE_ENV === 'production') throw err;
+    console.error("Failed to ensure user_sessions table:", err);
+    if (process.env.NODE_ENV === "production") throw err;
   }
 
-  // Session setup with database storage. createTableIfMissing is false because we
-  // create the table above with idempotent DDL (see comment above).
-  const pgStore = new PgSession({
-    pool,
-    tableName: 'user_sessions',
-    createTableIfMissing: false,
-    errorLog: console.error.bind(console, 'Session store error:'),
-  });
-
-  const isProduction = process.env.NODE_ENV === 'production';
-
+  const isProduction = process.env.NODE_ENV === "production";
   if (isProduction && !process.env.SESSION_SECRET) {
     throw new Error("SESSION_SECRET environment variable is required in production");
   }
 
   app.use(
     session({
-      store: pgStore,
-      secret: process.env.SESSION_SECRET || "text-intelligence-studio-secret-key",
+      store: new PgSession({
+        pool,
+        tableName: "user_sessions",
+        createTableIfMissing: false,
+        errorLog: console.error.bind(console, "Session store error:"),
+      }),
+      secret: process.env.SESSION_SECRET || "text-intelligence-studio-open-access",
       resave: false,
       saveUninitialized: false,
       cookie: {
         secure: isProduction || !!process.env.REPLIT_DEV_DOMAIN,
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: "lax",
         maxAge: 30 * 24 * 60 * 60 * 1000,
       },
-    })
+    }),
   );
 
-  console.log(`Session configured. Secure cookies: ${isProduction || !!process.env.REPLIT_DEV_DOMAIN}`);
-
-  app.use(passport.initialize());
-  app.use(passport.session());
-
-  // --- DEV-ONLY AUTH BYPASS ---------------------------------------------
-  // In the Replit development environment the Google sign-in wall makes it
-  // impossible to work on the app (OAuth redirect can't complete inside the
-  // preview iframe). When NODE_ENV !== "production" we auto-authenticate every
-  // request as the owner account so the app is fully usable. This block is
-  // strictly gated on the dev environment and NEVER runs in production
-  // (production is started with NODE_ENV=production).
-  if (process.env.NODE_ENV !== "production") {
-    let cachedDevUser: Express.User | null = null;
-    const ensureDevUser = async (): Promise<Express.User> => {
-      if (cachedDevUser) return cachedDevUser;
-      let user = await storage.getUserByEmail(ADMIN_EMAIL);
-      if (!user) {
-        user = await storage.createUserWithGoogle({
-          username: "dev-owner",
-          googleId: "dev-bypass",
-          email: ADMIN_EMAIL,
-          displayName: "Dev Owner",
-        });
-      }
-      cachedDevUser = user as Express.User;
-      return cachedDevUser;
-    };
-
-    app.use(async (req, _res, next) => {
-      try {
-        if (!req.isAuthenticated || !req.isAuthenticated()) {
-          const user = await ensureDevUser();
-          req.user = user;
-          (req as any).isAuthenticated = () => true;
-        }
-      } catch (err) {
-        console.error("Dev auth bypass error:", err);
-      }
-      next();
+  let openUser = await storage.getUserByEmail(OPEN_ACCESS_EMAIL);
+  if (!openUser) {
+    openUser = await storage.getUserByUsername("open-access");
+  }
+  if (!openUser) {
+    openUser = await storage.createUser({
+      username: "open-access",
+      password: null,
+      email: OPEN_ACCESS_EMAIL,
+      displayName: "Open Access",
     });
-
-    // Neutralize the Google OAuth entry points in dev. Registered BEFORE the real
-    // Google routes below so these win (Express uses first-match per method+path).
-    // Clicking "Sign in with Google" (or a stale/cached OAuth tab) would otherwise
-    // hit Google and return a 403 because the dev domain/account isn't authorized
-    // on the OAuth client. In dev the bypass already logs the owner in, so we just
-    // bounce straight back to the app instead of ever contacting Google.
-    const devLoginBounce = (_req: any, res: any) => res.redirect("/");
-    app.get("/api/auth/google", devLoginBounce);
-    app.get("/auth/google", devLoginBounce);
-    app.get("/auth/google/callback", devLoginBounce);
-    app.get("/api/auth/google/callback", devLoginBounce);
-
-    console.warn(
-      "⚠️  DEV AUTH BYPASS ACTIVE — every request is auto-logged-in as the owner. This never runs in production."
-    );
   }
-  // ----------------------------------------------------------------------
 
-  passport.serializeUser((user, done) => {
-    done(null, user.id);
-  });
+  app.use(async (req, _res, next) => {
+    const openRequest = req as any;
+    openRequest.user = openUser;
+    openRequest.isAuthenticated = () => true;
 
-  passport.deserializeUser(async (id: string, done) => {
-    try {
-      const user = await storage.getUserById(id);
-      done(null, user);
-    } catch (error) {
-      done(error);
+    const openSession = req.session as typeof req.session & {
+      anonymousVisitRecorded?: boolean;
+    };
+    if (!openSession.anonymousVisitRecorded) {
+      try {
+        await storage.recordVisit(openUser.id, null);
+        openSession.anonymousVisitRecorded = true;
+      } catch (error) {
+        console.error("Failed to record anonymous visit:", error);
+      }
     }
+
+    next();
   });
 
-  // --- Google OAuth 2.0 (optional login: the app itself is fully open) ---
-  if (googleEnabled) {
-    // Callback path is /auth/google/callback to match the redirect URIs
-    // registered in the owner's Google Cloud Console OAuth client.
-    const CALLBACK_PATH = "/auth/google/callback";
-
-    const getCallbackURL = () => {
-      if (process.env.NODE_ENV === "production") {
-        const prodDomain = (process.env.REPLIT_DOMAINS || "")
-          .split(",")[0]
-          ?.trim();
-        return `https://${prodDomain || "ezstoryxyz-1.replit.app"}${CALLBACK_PATH}`;
-      }
-      if (process.env.REPLIT_DEV_DOMAIN) {
-        return `https://${process.env.REPLIT_DEV_DOMAIN}${CALLBACK_PATH}`;
-      }
-      return `http://localhost:5000${CALLBACK_PATH}`;
-    };
-
-    // Build the callback URL from the domain the visitor is actually on, so
-    // login works from every domain (custom domain, .replit.app, dev preview)
-    // as long as that domain's callback URI is registered in Google Cloud.
-    // Only known app domains are trusted; anything else falls back to the
-    // static default (prevents host-header tampering).
-    const trustedHosts = new Set<string>(
-      [
-        ...(process.env.REPLIT_DOMAINS || "").split(",").map((d) => d.trim()),
-        process.env.REPLIT_DEV_DOMAIN || "",
-        "ezstoryxyz-1.replit.app",
-        "localhost:5000",
-      ]
-        .filter(Boolean)
-        .map((h) => h.toLowerCase())
-    );
-
-    const getRequestCallbackURL = (req: any) => {
-      const host = (req.headers["x-forwarded-host"] || req.headers.host || "")
-        .toString()
-        .split(",")[0]
-        .trim()
-        .toLowerCase();
-      if (host && trustedHosts.has(host)) {
-        const proto = host.startsWith("localhost") ? "http" : "https";
-        return `${proto}://${host}${CALLBACK_PATH}`;
-      }
-      return getCallbackURL();
-    };
-
-    passport.use(
-      new GoogleStrategy(
-        {
-          clientID,
-          clientSecret,
-          callbackURL: getCallbackURL(),
-          state: true, // CSRF protection via session-stored state parameter
-          passReqToCallback: false,
-        } as any,
-        async (accessToken, refreshToken, profile, done) => {
-          try {
-            const email = profile.emails?.[0]?.value || null;
-            const displayName = profile.displayName || null;
-            const googleId = profile.id;
-
-            let user = await storage.getUserByGoogleId(googleId);
-
-            if (!user) {
-              if (email) {
-                user = await storage.getUserByEmail(email);
-              }
-
-              if (!user) {
-                const username = email?.split("@")[0] || `user_${googleId.substring(0, 8)}`;
-                user = await storage.createUserWithGoogle({
-                  username,
-                  googleId,
-                  email,
-                  displayName,
-                });
-                console.log(`Google OAuth: Created new user ${user.id} (${user.username})`);
-              } else {
-                user = await storage.updateUserGoogle(user.id, {
-                  googleId,
-                  displayName,
-                });
-              }
-            } else {
-              user = await storage.updateUserGoogle(user.id, {
-                displayName,
-              });
-            }
-
-            console.log(`Google OAuth: Login successful for user ${user.id}`);
-            done(null, user);
-          } catch (error) {
-            console.error("Google auth error:", error);
-            done(error as Error);
-          }
-        }
-      )
-    );
-
-    // Click 1: button links here -> 302 straight to Google's account chooser.
-    // callbackURL is computed per request so login works from every domain.
-    const loginHandler = (req: any, res: any, next: any) =>
-      passport.authenticate("google", {
-        scope: ["openid", "email", "profile"],
-        prompt: "select_account",
-        callbackURL: getRequestCallbackURL(req),
-      } as any)(req, res, next);
-    app.get("/api/auth/google", loginHandler);
-    app.get("/auth/google", loginHandler);
-
-    // Click 2 happens on Google; the callback lands the user inside the app
-    const callbackHandler = [
-      (req: any, res: any, next: any) =>
-        passport.authenticate("google", {
-          failureRedirect: "/?error=auth_failed",
-          callbackURL: getRequestCallbackURL(req),
-        } as any)(req, res, next),
-      (req: any, res: any) => {
-        // Record a login event on every successful sign-in
-        (async () => {
-          try {
-            if (req.user) {
-              await storage.recordVisit(req.user.id, req.user.email ?? null);
-            }
-          } catch (visitErr) {
-            console.error("Failed to record login event:", visitErr);
-          }
-        })();
-        req.session.save(() => {
-          res.redirect("/");
-        });
-      },
-    ];
-    app.get(CALLBACK_PATH, ...callbackHandler);
-    // Legacy alias in case the /api-prefixed URI is registered instead
-    app.get("/api/auth/google/callback", ...callbackHandler);
-
-    console.log("Google OAuth configured. Callback URL:", getCallbackURL());
-  }
-
+  // Compatibility endpoints for existing data consumers. They expose the
+  // internal open-access context and never challenge the caller to log in.
   app.get("/api/auth/user", (req, res) => {
-    if (req.isAuthenticated() && req.user) {
-      res.json({
-        authenticated: true,
-        user: {
-          id: req.user.id,
-          username: req.user.username,
-          email: req.user.email,
-          displayName: req.user.displayName,
-          isAdmin: req.user.email?.toLowerCase() === ADMIN_EMAIL,
-        },
-      });
-    } else {
-      res.json({ authenticated: false, user: null });
-    }
+    const user = (req as any).user as Express.User;
+    res.json({
+      authenticated: true,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        displayName: user.displayName,
+        isAdmin: true,
+      },
+    });
   });
 
   app.get("/api/auth/me", (req, res) => {
-    if (req.isAuthenticated() && req.user) {
-      res.json({
-        id: req.user.id,
-        username: req.user.username,
-        email: req.user.email,
-        displayName: req.user.displayName,
-      });
-    } else {
-      res.status(401).json({ error: "Not authenticated" });
-    }
-  });
-
-  app.post("/api/auth/logout", (req, res) => {
-    req.logout((err) => {
-      if (err) {
-        return res.status(500).json({ error: "Logout failed" });
-      }
-      req.session.destroy(() => {
-        res.clearCookie("connect.sid");
-        res.json({ success: true });
-      });
+    const user = (req as any).user as Express.User;
+    res.json({
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      displayName: user.displayName,
     });
   });
 
-  // --- Admin: visitor analytics (restricted to the site owner) ---
-  app.get("/api/admin/visits", isAdmin, async (_req, res) => {
+  app.get("/api/admin/visits", async (_req, res) => {
     try {
       const now = Date.now();
       const dayAgo = new Date(now - 24 * 60 * 60 * 1000);
@@ -397,17 +161,24 @@ export async function setupAuth(app: Express) {
         lastYear: times.filter((t) => t >= yearAgo.getTime()).length,
       };
 
-      // Build bucketed series for graphs
-      const buildSeries = (start: number, bucketMs: number, buckets: number, labelFn: (d: Date) => string) => {
+      const buildSeries = (
+        start: number,
+        bucketMs: number,
+        buckets: number,
+        labelFn: (date: Date) => string,
+      ) => {
         const counts = new Array(buckets).fill(0);
-        for (const t of times) {
-          if (t >= start) {
-            const idx = Math.min(Math.floor((t - start) / bucketMs), buckets - 1);
-            counts[idx]++;
+        for (const timestamp of times) {
+          if (timestamp >= start) {
+            const index = Math.min(
+              Math.floor((timestamp - start) / bucketMs),
+              buckets - 1,
+            );
+            counts[index]++;
           }
         }
-        return counts.map((count, i) => ({
-          label: labelFn(new Date(start + i * bucketMs)),
+        return counts.map((count, index) => ({
+          label: labelFn(new Date(start + index * bucketMs)),
           count,
         }));
       };
@@ -415,51 +186,44 @@ export async function setupAuth(app: Express) {
       const HOUR = 60 * 60 * 1000;
       const DAY = 24 * HOUR;
       const series = {
-        last24Hours: buildSeries(now - 24 * HOUR, HOUR, 24, (d) =>
-          d.toLocaleTimeString("en-US", { hour: "numeric", hour12: true })),
-        lastWeek: buildSeries(now - 7 * DAY, DAY, 7, (d) =>
-          d.toLocaleDateString("en-US", { weekday: "short", day: "numeric" })),
-        lastMonth: buildSeries(now - 30 * DAY, DAY, 30, (d) =>
-          d.toLocaleDateString("en-US", { month: "short", day: "numeric" })),
-        lastYear: buildSeries(now - 365 * DAY, 365 / 12 * DAY, 12, (d) =>
-          d.toLocaleDateString("en-US", { month: "short", year: "2-digit" })),
+        last24Hours: buildSeries(now - 24 * HOUR, HOUR, 24, (date) =>
+          date.toLocaleTimeString("en-US", { hour: "numeric", hour12: true })),
+        lastWeek: buildSeries(now - 7 * DAY, DAY, 7, (date) =>
+          date.toLocaleDateString("en-US", { weekday: "short", day: "numeric" })),
+        lastMonth: buildSeries(now - 30 * DAY, DAY, 30, (date) =>
+          date.toLocaleDateString("en-US", { month: "short", day: "numeric" })),
+        lastYear: buildSeries(now - 365 * DAY, (365 / 12) * DAY, 12, (date) =>
+          date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })),
         allTime: (() => {
           const earliest = times.length ? Math.min(...times) : now;
           const span = Math.max(now - earliest, DAY);
           const buckets = Math.min(24, Math.max(6, Math.ceil(span / (30 * DAY))));
-          return buildSeries(earliest, span / buckets, buckets, (d) =>
-            d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" }));
+          return buildSeries(earliest, span / buckets, buckets, (date) =>
+            date.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "2-digit",
+            }));
         })(),
       };
 
       res.json({
         stats,
         series,
-        visits: visitList.map((v) => ({
-          id: v.id,
-          email: v.email,
-          visitedAt: v.visitedAt,
+        visits: visitList.map((visit) => ({
+          id: visit.id,
+          email: visit.email,
+          visitedAt: visit.visitedAt,
         })),
       });
     } catch (error) {
-      console.error("Admin visits error:", error);
+      console.error("Visitor analytics error:", error);
       res.status(500).json({ error: "Failed to load visitor data" });
     }
   });
 }
 
-const ADMIN_EMAIL = "johnmichaelkuczynski@gmail.com";
-
-export const isAdmin: RequestHandler = (req, res, next) => {
-  if (req.isAuthenticated() && req.user?.email?.toLowerCase() === ADMIN_EMAIL) {
-    return next();
-  }
-  res.status(403).json({ error: "Not authorized" });
-};
-
-export const isAuthenticated: RequestHandler = (req, res, next) => {
-  if (req.isAuthenticated()) {
-    return next();
-  }
-  res.status(401).json({ error: "Not authenticated" });
-};
+// Existing route registrations keep these middleware references. They are
+// deliberately pass-through in open-access mode.
+export const isAdmin: RequestHandler = (_req, _res, next) => next();
+export const isAuthenticated: RequestHandler = (_req, _res, next) => next();

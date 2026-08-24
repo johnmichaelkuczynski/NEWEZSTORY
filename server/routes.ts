@@ -45,9 +45,8 @@ import {
 
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Multi-user mode: each Google account owns its own data. The logged-in user's
-// id comes from the authenticated session (req.user), populated by Passport in
-// setupAuth(). Every data/AI route below is gated by isAuthenticated.
+// Open-access mode still supplies an internal user id so all existing database
+// ownership relationships and persistence continue to work without login.
 const uid = (req: any): string => req.user.id;
 
 // Ownership guards — fetch a resource and confirm the logged-in user owns it.
@@ -75,18 +74,6 @@ async function requireOwnSession(req: any, res: any) {
 
 export async function registerRoutes(app: Express): Promise<Server> {
 
-  // Auth capability flag — lets the frontend hide/disable the Google login
-  // button when OAuth credentials are not configured (auth.ts disables the
-  // /api/auth/google routes in that case). Kept outside auth.ts on purpose:
-  // the canonical auth file must not be modified.
-  app.get("/api/auth/config", (_req, res) => {
-    const googleEnabled = !!(
-      (process.env.GOOGLE_LOGIN_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID) &&
-      (process.env.GOOGLE_LOGIN_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET)
-    );
-    res.json({ googleEnabled });
-  });
-
   const publicUser = (user: any) => ({
     id: user.id,
     username: user.username,
@@ -97,7 +84,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     deepseekCredits: user.deepseekCredits,
   });
 
-  // Current user — requires a Google login; returns the authenticated user.
+  // Current internal open-access user.
   app.get("/api/user", isAuthenticated, async (req, res) => {
     try {
       const user = await storage.getUserById(uid(req));

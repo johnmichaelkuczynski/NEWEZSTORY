@@ -70,7 +70,7 @@ function formatDateTime(iso: string) {
   });
 }
 
-function LoginChart({ data, kind }: { data: SeriesPoint[]; kind: "area" | "bar" }) {
+function VisitChart({ data, kind }: { data: SeriesPoint[]; kind: "area" | "bar" }) {
   if (kind === "bar") {
     return (
       <ResponsiveContainer width="100%" height={300}>
@@ -95,7 +95,7 @@ function LoginChart({ data, kind }: { data: SeriesPoint[]; kind: "area" | "bar" 
             }}
             cursor={{ fill: "hsl(var(--muted))" }}
           />
-          <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="Logins" />
+          <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="Visits" />
         </BarChart>
       </ResponsiveContainer>
     );
@@ -104,7 +104,7 @@ function LoginChart({ data, kind }: { data: SeriesPoint[]; kind: "area" | "bar" 
     <ResponsiveContainer width="100%" height={300}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 8 }}>
         <defs>
-          <linearGradient id="loginFill" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="visitFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.4} />
             <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
           </linearGradient>
@@ -134,8 +134,8 @@ function LoginChart({ data, kind }: { data: SeriesPoint[]; kind: "area" | "bar" 
           dataKey="count"
           stroke="hsl(var(--primary))"
           strokeWidth={2}
-          fill="url(#loginFill)"
-          name="Logins"
+          fill="url(#visitFill)"
+          name="Visits"
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -147,9 +147,6 @@ export default function Administrative() {
     queryKey: ["/api/admin/visits"],
     retry: false,
   });
-
-  const notAuthorized =
-    error instanceof Error && /403|not authorized/i.test(error.message);
 
   return (
     <div className="min-h-screen bg-background">
@@ -163,7 +160,7 @@ export default function Administrative() {
                   Administrative
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  Google sign-in activity &amp; analytics
+                  Visitor activity &amp; analytics
                 </p>
               </div>
             </div>
@@ -184,14 +181,6 @@ export default function Administrative() {
         {isLoading ? (
           <div className="flex items-center justify-center py-24">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" data-testid="loader-admin" />
-          </div>
-        ) : notAuthorized ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center" data-testid="text-not-authorized">
-            <ShieldAlert className="h-10 w-10 text-destructive mb-4" />
-            <h2 className="text-lg font-semibold">Not authorized</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              This page is restricted to the site owner.
-            </p>
           </div>
         ) : error || !data ? (
           <div className="flex flex-col items-center justify-center py-24 text-center" data-testid="text-admin-error">
@@ -217,7 +206,7 @@ export default function Administrative() {
                     >
                       {data.stats[p.key as keyof VisitsResponse["stats"]].toLocaleString()}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-1">Google logins</p>
+                    <p className="text-xs text-muted-foreground mt-1">Visits</p>
                   </CardContent>
                 </Card>
               ))}
@@ -226,7 +215,7 @@ export default function Administrative() {
             {/* Charts */}
             <Card>
               <CardHeader>
-                <CardTitle>Logins over time</CardTitle>
+                <CardTitle>Visits over time</CardTitle>
               </CardHeader>
               <CardContent>
                 <Tabs defaultValue="lastWeek">
@@ -243,7 +232,7 @@ export default function Administrative() {
                   </TabsList>
                   {PERIODS.map((p) => (
                     <TabsContent key={p.key} value={p.key}>
-                      <LoginChart
+                      <VisitChart
                         data={data.series[p.key as PeriodKey]}
                         kind={p.key === "last24Hours" || p.key === "lastWeek" ? "bar" : "area"}
                       />
@@ -253,11 +242,11 @@ export default function Administrative() {
               </CardContent>
             </Card>
 
-            {/* Login log */}
+            {/* Visitor log */}
             <Card>
               <CardHeader>
                 <CardTitle>
-                  Recent sign-ins{" "}
+                  Recent visits{" "}
                   <span className="text-sm font-normal text-muted-foreground">
                     ({data.visits.length})
                   </span>

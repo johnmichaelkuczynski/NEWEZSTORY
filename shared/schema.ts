@@ -9,7 +9,7 @@ export const users = pgTable("users", {
   username: varchar("username").unique().notNull(),
   password: varchar("password"), // nullable for special users like 'jmk'
   email: varchar("email"),
-  googleId: varchar("google_id"), // set when the account is linked to Google login
+  googleId: varchar("google_id"), // legacy column retained for database compatibility
   displayName: varchar("display_name"),
   openaiCredits: varchar("openai_credits").default("0").notNull(),
   anthropicCredits: varchar("anthropic_credits").default("0").notNull(),
@@ -22,7 +22,7 @@ export const users = pgTable("users", {
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
 
-// Login events — one row per successful Google sign-in (admin analytics)
+// Anonymous visitor events used by the administrative analytics page.
 export const visits = pgTable("visits", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id"),
@@ -30,20 +30,6 @@ export const visits = pgTable("visits", {
   visitedAt: timestamp("visited_at").defaultNow().notNull(),
 });
 export type Visit = typeof visits.$inferSelect;
-
-// Login/Register schemas
-export const loginSchema = z.object({
-  username: z.string().min(1, "Username is required"),
-  password: z.string().optional(),
-});
-export type LoginRequest = z.infer<typeof loginSchema>;
-
-export const registerSchema = z.object({
-  username: z.string().min(3, "Username must be at least 3 characters"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  email: z.string().email().optional(),
-});
-export type RegisterRequest = z.infer<typeof registerSchema>;
 
 // AI Model types
 export const aiModelSchema = z.enum(["zhi1", "zhi2", "zhi3", "zhi4", "zhi5"]);
