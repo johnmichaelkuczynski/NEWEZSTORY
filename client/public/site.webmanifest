@@ -1,0 +1,9 @@
+{
+  "name": "Zhi Systems AI Writing Studio",
+  "short_name": "Zhi Systems",
+  "description": "AI fiction conversion and coherent long-form writing tools.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#7c3aed"
+}

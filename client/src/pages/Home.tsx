@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { runCoherence, emptyProgress, type CoherenceProgress } from "@/lib/coherence-client";
 import { CoherencePanel } from "@/components/CoherencePanel";
+import { PublicVisitorCount } from "@/components/PublicVisitorCount";
 
 // Remove all markdown formatting from text
 function stripMarkdown(text: string): string {
@@ -343,6 +344,9 @@ export default function Home() {
               <div>
                 <h1 className="text-2xl font-bold">Zhi Fiction Converter</h1>
                 <p className="text-sm text-muted-foreground">Non-fiction → Fiction</p>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  <PublicVisitorCount />
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-4">

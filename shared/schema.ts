@@ -27,8 +27,11 @@ export const visits = pgTable("visits", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id"),
   email: varchar("email"),
+  visitorId: varchar("visitor_id"),
   visitedAt: timestamp("visited_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("visits_visitor_id_idx").on(table.visitorId),
+]);
 export type Visit = typeof visits.$inferSelect;
 
 // AI Model types

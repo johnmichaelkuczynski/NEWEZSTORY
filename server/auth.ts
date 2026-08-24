@@ -2,6 +2,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import type { Express, RequestHandler } from "express";
 import pg from "pg";
+import { randomUUID } from "crypto";
 import { storage } from "./storage";
 
 declare global {
@@ -17,6 +18,23 @@ declare global {
 }
 
 const OPEN_ACCESS_EMAIL = "johnmichaelkuczynski@gmail.com";
+const VISITOR_COOKIE = "zhi_visitor_id";
+const VISITOR_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
+
+function readCookie(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const [key, ...valueParts] = part.trim().split("=");
+    if (key === name) {
+      try {
+        return decodeURIComponent(valueParts.join("="));
+      } catch {
+        return valueParts.join("=");
+      }
+    }
+  }
+  return undefined;
+}
 
 /**
  * Sets up anonymous open access.
@@ -48,7 +66,10 @@ export async function setupAuth(app: Express) {
          "expire" timestamp(6) NOT NULL,
          CONSTRAINT "user_sessions_pkey" PRIMARY KEY ("sid")
        );
-       CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "user_sessions" ("expire");`,
+       CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "user_sessions" ("expire");
+       ALTER TABLE "visits" ADD COLUMN IF NOT EXISTS "visitor_id" varchar;
+       UPDATE "visits" SET "visitor_id" = "id" WHERE "visitor_id" IS NULL;
+       CREATE INDEX IF NOT EXISTS "visits_visitor_id_idx" ON "visits" ("visitor_id");`,
     );
   } catch (err) {
     console.error("Failed to ensure user_sessions table:", err);
@@ -93,7 +114,7 @@ export async function setupAuth(app: Express) {
     });
   }
 
-  app.use(async (req, _res, next) => {
+  app.use(async (req, res, next) => {
     const openRequest = req as any;
     openRequest.user = openUser;
     openRequest.isAuthenticated = () => true;
@@ -101,9 +122,27 @@ export async function setupAuth(app: Express) {
     const openSession = req.session as typeof req.session & {
       anonymousVisitRecorded?: boolean;
     };
-    if (!openSession.anonymousVisitRecorded) {
+    const isPageNavigation =
+      req.method === "GET" &&
+      req.headers.accept?.includes("text/html") === true &&
+      !req.path.startsWith("/api/") &&
+      !req.path.includes(".");
+
+    if (isPageNavigation && !openSession.anonymousVisitRecorded) {
+      const existingVisitorId = readCookie(req.headers.cookie, VISITOR_COOKIE);
+      const visitorId = existingVisitorId || randomUUID();
+      if (!existingVisitorId) {
+        res.cookie(VISITOR_COOKIE, visitorId, {
+          secure: isProduction || !!process.env.REPLIT_DEV_DOMAIN,
+          httpOnly: true,
+          sameSite: "lax",
+          maxAge: VISITOR_COOKIE_MAX_AGE,
+          path: "/",
+        });
+      }
+
       try {
-        await storage.recordVisit(openUser.id, null);
+        await storage.recordVisit(openUser.id, null, visitorId);
         openSession.anonymousVisitRecorded = true;
       } catch (error) {
         console.error("Failed to record anonymous visit:", error);
@@ -137,6 +176,17 @@ export async function setupAuth(app: Express) {
       email: user.email,
       displayName: user.displayName,
     });
+  });
+
+  app.get("/api/visitors/count", async (_req, res) => {
+    try {
+      const count = await storage.getUniqueVisitorCount();
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.json({ count });
+    } catch (error) {
+      console.error("Public visitor count error:", error);
+      res.status(500).json({ error: "Failed to load visitor count" });
+    }
   });
 
   app.get("/api/admin/visits", async (_req, res) => {

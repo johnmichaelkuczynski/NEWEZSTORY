@@ -11,6 +11,7 @@ import Workspace from "@/pages/Workspace";
 import Diagnostic from "@/pages/Diagnostic";
 import Administrative from "@/pages/Administrative";
 import NotFound from "@/pages/not-found";
+import { SeoMetadata } from "@/components/SeoMetadata";
 
 function Router() {
   return (
@@ -32,6 +33,7 @@ function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Toaster />
+          <SeoMetadata />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

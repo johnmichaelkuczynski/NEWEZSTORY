@@ -22,7 +22,7 @@ import {
   type Visit,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, inArray, ne, gte } from "drizzle-orm";
+import { eq, desc, and, inArray, ne, gte, sql } from "drizzle-orm";
 
 export interface IStorage {
   getUserById(id: string): Promise<User | undefined>;
@@ -33,9 +33,10 @@ export interface IStorage {
   updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined>;
   createUserWithGoogle(data: { username: string; googleId: string; email: string | null; displayName: string | null }): Promise<User>;
   updateUserGoogle(id: string, data: { googleId?: string; displayName?: string | null }): Promise<User>;
-  recordVisit(userId: string, email: string | null): Promise<void>;
+  recordVisit(userId: string, email: string | null, visitorId: string): Promise<void>;
   getVisits(limit: number): Promise<Visit[]>;
   getVisitTimestampsSince(since: Date | null): Promise<Date[]>;
+  getUniqueVisitorCount(): Promise<number>;
   updateUserCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', credits: string): Promise<User | undefined>;
   deductCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', wordsUsed: number): Promise<boolean>;
 
@@ -140,8 +141,8 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async recordVisit(userId: string, email: string | null): Promise<void> {
-    await db.insert(visits).values({ userId, email });
+  async recordVisit(userId: string, email: string | null, visitorId: string): Promise<void> {
+    await db.insert(visits).values({ userId, email, visitorId });
   }
 
   async getVisits(limit: number): Promise<Visit[]> {
@@ -153,6 +154,15 @@ export class DatabaseStorage implements IStorage {
       ? await db.select({ visitedAt: visits.visitedAt }).from(visits).where(gte(visits.visitedAt, since))
       : await db.select({ visitedAt: visits.visitedAt }).from(visits);
     return rows.map((r) => r.visitedAt);
+  }
+
+  async getUniqueVisitorCount(): Promise<number> {
+    const [row] = await db
+      .select({
+        count: sql<number>`count(distinct coalesce(${visits.visitorId}, ${visits.id}))`,
+      })
+      .from(visits);
+    return Number(row?.count ?? 0);
   }
 
   async updateUserCredits(userId: string, model: 'openai' | 'anthropic' | 'perplexity' | 'deepseek', credits: string): Promise<User | undefined> {
