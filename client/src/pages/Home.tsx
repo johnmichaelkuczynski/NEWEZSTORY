@@ -338,29 +338,31 @@ export default function Home() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex shrink-0 items-center gap-3">
               <a
                 href="https://zhisystems.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label="Visit Zhi Systems"
                 title="Visit Zhi Systems"
                 data-testid="link-zhi-logo"
               >
                 <img
-                  src="/attached_assets/zhi_logoc_1787739213680.png"
+                  src="/attached_assets/zhi_logoc_1787739560565.png"
                   alt="Zhi Systems logo"
-                  className="h-10 w-10 rounded-md border border-white/20 bg-white object-cover shadow-sm ring-1 ring-primary/30 transition-transform hover:scale-105"
+                  className="h-9 w-9 rounded-md border border-white/20 bg-white object-cover shadow-sm ring-1 ring-primary/30 transition-transform hover:scale-105"
                 />
               </a>
               <div>
-                <h1 className="text-2xl font-bold">Zhi Fiction Converter</h1>
+                <h1 className="whitespace-nowrap text-2xl font-bold">Zhi Fiction Converter</h1>
                 <p className="text-sm text-muted-foreground">Non-fiction → Fiction</p>
                 <div className="mt-1 text-xs text-muted-foreground">
                   <PublicVisitorCount />
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <a 
                 href="https://www.youtube.com/watch?v=sRaZtSnkybM" 
                 target="_blank" 
