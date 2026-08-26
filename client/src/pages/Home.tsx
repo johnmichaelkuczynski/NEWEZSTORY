@@ -340,7 +340,18 @@ export default function Home() {
         <div className="container mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Sparkles className="h-8 w-8 text-primary" />
+              <a
+                href="https://zhisystems.ai/"
+                aria-label="Visit Zhi Systems"
+                title="Visit Zhi Systems"
+                data-testid="link-zhi-logo"
+              >
+                <img
+                  src="/attached_assets/zhi_logoc_1787739213680.png"
+                  alt="Zhi Systems logo"
+                  className="h-10 w-10 rounded-md border border-white/20 bg-white object-cover shadow-sm ring-1 ring-primary/30 transition-transform hover:scale-105"
+                />
+              </a>
               <div>
                 <h1 className="text-2xl font-bold">Zhi Fiction Converter</h1>
                 <p className="text-sm text-muted-foreground">Non-fiction → Fiction</p>
@@ -567,13 +578,12 @@ export default function Home() {
 
       <footer className="border-t mt-8">
         <div className="container mx-auto px-6 py-6 text-center text-sm text-muted-foreground">
-          Contact:{" "}
           <a
-            href="mailto:zhi@zhisystems.org"
-            className="text-primary hover:underline"
+            href="mailto:jmkuczynski@yahoo.com"
+            className="font-medium text-primary hover:underline"
             data-testid="link-contact-email"
           >
-            zhi@zhisystems.org
+            Contact Us
           </a>
         </div>
       </footer>
